@@ -1,0 +1,11 @@
+{
+  "appId": "com.vingup.chat",
+  "appName": "Vingup Chat",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
