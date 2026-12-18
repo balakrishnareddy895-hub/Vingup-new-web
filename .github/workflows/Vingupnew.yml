@@ -1,49 +1,79 @@
-
-name: VINGUP CHAT APK Build
+name: Build Vingup PWA & Android APK
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Extract ZIP if uploaded unextracted
+        run: |
+          if ls *.zip 1> /dev/null 2>&1; then
+            unzip -o "*.zip"
+          fi
+
+      - name: Locate Project Root
+        id: paths
+        run: |
+          if [ -f "vingup-pack/package.json" ]; then
+            echo "PROJECT_DIR=vingup-pack" >> $GITHUB_OUTPUT
+          elif [ -f "package.json" ]; then
+            echo "PROJECT_DIR=." >> $GITHUB_OUTPUT
+          else
+            echo "Error: package.json not found!"
+            exit 1
+          fi
+
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
 
-      - name: Setup Java
+      - name: Install Dependencies & Verify Web Assets
+        working-directory: ${{ steps.paths.outputs.PROJECT_DIR }}
+        run: |
+          npm install
+          # Verify critical PWA files exist
+          test -f www/index.html
+          test -f www/manifest.webmanifest
+          test -f www/sw.js
+          echo "All core PWA assets verified."
+
+      - name: Set up Java 17 (Required for Capacitor Android)
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
+          distribution: 'temurin'
+          java-version: '17'
 
-      - name: Install dependencies
-        run: npm install
+      - name: Initialize & Sync Capacitor Android
+        working-directory: ${{ steps.paths.outputs.PROJECT_DIR }}
+        run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
 
-      - name: Add Android platform
-        run: npx cap add android
-
-      - name: Sync Capacitor
-        run: npx cap sync android
-
-      - name: Build APK
-        working-directory: android
+      - name: Build Android Debug APK
+        working-directory: ${{ steps.paths.outputs.PROJECT_DIR }}/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
+      - name: Upload Web & APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: VINGUP-CHAT-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          
+          name: vingup-build-outputs
+          path: |
+            ${{ steps.paths.outputs.PROJECT_DIR }}/www/
+            ${{ steps.paths.outputs.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+            
